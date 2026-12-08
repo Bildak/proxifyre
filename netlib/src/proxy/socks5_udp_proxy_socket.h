@@ -245,13 +245,17 @@ namespace proxy
 
             char pending_byte{};
             const auto recv_result = recv(socks_socket_, &pending_byte, 1, MSG_PEEK);
+            if (recv_result == 0)
+                return true;
+
             if (recv_result == SOCKET_ERROR)
             {
                 const auto error = WSAGetLastError();
                 return error != WSAEWOULDBLOCK && error != WSAEINTR;
             }
 
-            return true;
+            NETLIB_DEBUG("SOCKS5 UDP control channel has {} readable byte(s) (not EOF); keeping association alive", recv_result);
+            return false;
         }
 
         void close_control_channel() noexcept

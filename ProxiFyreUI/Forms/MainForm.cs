@@ -72,6 +72,10 @@ namespace ProxiFyreUI.Forms
             _settings = _settingsStore.Load();
 
             InitializeComponent();
+            DarkThemeHelper.ApplyIfSystemDark(this);
+            DarkThemeHelper.ApplyToContextMenu(trayContextMenu);
+            DarkThemeHelper.ThemeChanged += () => UpdateAllStates();
+            exclusionsListBox.DoubleClick += ExclusionsListBox_DoubleClick;
             _workspace.DirtyStateChanged += Workspace_DirtyStateChanged;
             _logTailer.LinesRead += LogTailer_LinesRead;
             _logTailer.StatusChanged += LogTailer_StatusChanged;
@@ -260,8 +264,8 @@ namespace ProxiFyreUI.Forms
             }
             var warnings = messages.Distinct().ToArray();
             row.Cells[warningsColumn.Index].Value = string.Join("; ", warnings);
-            row.DefaultCellStyle.ForeColor = rule != null && !rule.Enabled ? SystemColors.GrayText : Color.Empty;
-            row.DefaultCellStyle.BackColor = warnings.Length > 0 ? Color.FromArgb(255, 249, 222) : Color.Empty;
+            row.DefaultCellStyle.ForeColor = rule != null && !rule.Enabled ? DarkThemeHelper.DisabledRowTextColor : Color.Empty;
+            row.DefaultCellStyle.BackColor = warnings.Length > 0 ? DarkThemeHelper.WarningRowBackColor : Color.Empty;
         }
 
         /// <summary>
@@ -949,6 +953,50 @@ namespace ProxiFyreUI.Forms
             configuration.Excludes.RemoveAt(index);
             MarkConfigurationChanged();
             RefreshExclusionsList(Math.Min(index, configuration.Excludes.Count - 1));
+        }
+
+        private void ExclusionsListBox_DoubleClick(object sender, EventArgs e)
+        {
+            if (ConfigurationMutationBlocked)
+                return;
+
+            var index = exclusionsListBox.SelectedIndex;
+            var exclusions = _workspace.Configuration?.Excludes;
+            if (index < 0 || exclusions == null || index >= exclusions.Count)
+                return;
+
+            var configuration = _workspace.Configuration;
+            var currentValue = exclusions[index] ?? string.Empty;
+
+            using (var dialog = new InputDialog(
+                "Edit exclusion",
+                "Enter a name or path substring (matched permissively) or a pattern (C:\\Games\\**):",
+                currentValue))
+            {
+                if (ShowConfigurationDialog(dialog) != DialogResult.OK)
+                    return;
+
+                if (!CanCommitDialogMutation(configuration))
+                    return;
+
+                var updated = dialog.Value;
+                if (string.IsNullOrWhiteSpace(updated) || string.Equals(updated, currentValue, StringComparison.Ordinal))
+                    return;
+
+                var canonical = ApplicationMatchPattern.CanonicalizePattern(updated);
+                var existingIndex = exclusions.FindIndex(existing => string.Equals(
+                    ApplicationMatchPattern.CanonicalizePattern(existing), canonical, StringComparison.OrdinalIgnoreCase));
+
+                if (existingIndex >= 0 && existingIndex != index)
+                {
+                    exclusionsListBox.SelectedIndex = existingIndex;
+                    return;
+                }
+
+                exclusions[index] = updated;
+                MarkConfigurationChanged();
+                RefreshExclusionsList(index);
+            }
         }
 
         private void ExclusionsListBox_KeyDown(object sender, KeyEventArgs e)
@@ -2127,16 +2175,16 @@ namespace ProxiFyreUI.Forms
             if (IsDisposed)
                 return;
             serviceStateValueLabel.Text = _serviceStatus.ToString();
-            serviceStateValueLabel.ForeColor = _serviceStatus.IsRunning ? Color.DarkGreen :
-                _serviceStatus.State == ProxiFyreServiceState.Error ? Color.DarkRed : SystemColors.ControlText;
+            serviceStateValueLabel.ForeColor = _serviceStatus.IsRunning ? DarkThemeHelper.SuccessTextColor :
+                _serviceStatus.State == ProxiFyreServiceState.Error ? DarkThemeHelper.ErrorTextColor : DarkThemeHelper.DefaultTextColor;
             trayServiceStatusMenuItem.Text = "Service: " + _serviceStatus;
             notifyIcon.Text = TruncateNotifyText("ProxiFyre — Service: " + _serviceStatus);
 
             var validation = _workspace.Configuration == null ? null : _workspace.Validate();
             configurationStateValueLabel.Text = validation == null ? "Not loaded" :
                 validation.HasErrors ? "Configuration invalid" : "Configuration valid";
-            configurationStateValueLabel.ForeColor = validation?.HasErrors == true ? Color.DarkRed :
-                validation != null ? Color.DarkGreen : SystemColors.ControlText;
+            configurationStateValueLabel.ForeColor = validation?.HasErrors == true ? DarkThemeHelper.ErrorTextColor :
+                validation != null ? DarkThemeHelper.SuccessTextColor : DarkThemeHelper.DefaultTextColor;
 
             if (_packetFilterUnavailable)
                 changesStateValueLabel.Text = "Packet filter unavailable";

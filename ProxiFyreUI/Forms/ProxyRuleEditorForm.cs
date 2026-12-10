@@ -38,6 +38,8 @@ namespace ProxiFyreUI.Forms
             _hasLaterRules = later.Count > 0;
             _hasEnabledLaterRules = later.Any(laterRule => laterRule != null && laterRule.Enabled);
             InitializeComponent();
+            DarkThemeHelper.ApplyIfSystemDark(this);
+            applicationsListBox.DoubleClick += ApplicationsListBox_DoubleClick;
             _initializing = true;
             LoadRule(rule ?? CreateDefaultRule());
             _initializing = false;
@@ -147,6 +149,7 @@ namespace ProxiFyreUI.Forms
             errorProvider.Clear();
             var blocking = false;
             var warnings = new List<string>();
+            var infos = new List<string>();
             var host = hostTextBox.Text.Trim();
             if (host.Length == 0)
             {
@@ -225,7 +228,13 @@ namespace ProxiFyreUI.Forms
             {
                 var validation = _validator.ValidateRule(BuildCandidate(), _ruleIndex);
                 blocking |= validation.HasErrors;
-                warnings.AddRange(validation.Issues.Select(issue => issue.Severity + ": " + issue.Message));
+                // Info messages go last so they cannot push warnings out of the fixed-size label.
+                warnings.AddRange(validation.Issues
+                    .Where(issue => issue.Severity != ValidationSeverity.Info)
+                    .Select(issue => issue.Severity + ": " + issue.Message));
+                infos.AddRange(validation.Issues
+                    .Where(issue => issue.Severity == ValidationSeverity.Info)
+                    .Select(issue => issue.Severity + ": " + issue.Message));
 
                 var usernameLengthIssue = validation.Issues.FirstOrDefault(
                     issue => issue.Code == "AUTH_USERNAME_TOO_LONG");
@@ -262,12 +271,13 @@ namespace ProxiFyreUI.Forms
                     ? "SECURITY WARNING: Normal certificate validation is disabled and no certificate pin authenticates the server."
                     : "SECURITY WARNING: Normal certificate validation is disabled; the configured certificate pin must be trusted explicitly.");
 
-            validationLabel.Text = warnings.Count == 0
-                ? "Rule is valid. No network connection is attempted during validation."
-                : string.Join(Environment.NewLine, warnings.Distinct());
+            var lines = warnings.Count == 0
+                ? new List<string> { "Rule is valid. No network connection is attempted during validation." }
+                : warnings;
+            validationLabel.Text = string.Join(Environment.NewLine, lines.Concat(infos).Distinct());
             validationLabel.ForeColor = blocking || allowInvalidCertificateCheckBox.Checked
-                ? System.Drawing.Color.DarkRed
-                : System.Drawing.SystemColors.ControlText;
+                ? DarkThemeHelper.ErrorTextColor
+                : DarkThemeHelper.DefaultTextColor;
             okButton.Enabled = !blocking;
         }
 
@@ -299,13 +309,93 @@ namespace ProxiFyreUI.Forms
             }
         }
 
+        private void AddFolderButton_Click(object sender, EventArgs e)
+        {
+            using (var dialog = new FolderBrowserDialog
+            {
+                Description = "Select a folder. Every program in it and in its subfolders will match this rule.",
+                ShowNewFolderButton = false
+            })
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
+                {
+                    var pattern = ApplicationMatchPattern.ToDirectoryPattern(dialog.SelectedPath);
+                    if (ApplicationMatchPattern.IsDriveRootDirectoryPattern(pattern))
+                    {
+                        var confirm = MessageBox.Show(
+                            this,
+                            "The selected folder is the root of a drive, so this rule will match every program on that drive (" +
+                            pattern + "). Add it anyway?",
+                            "Add a whole drive",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Warning,
+                            MessageBoxDefaultButton.Button2);
+                        if (confirm != DialogResult.Yes)
+                            return;
+                    }
+
+                    AddApplications(new[] { pattern });
+                }
+            }
+        }
+
         private void AddManualButton_Click(object sender, EventArgs e)
         {
             using (var dialog = new InputDialog("Add application match",
-                "Enter an executable name or full/path substring. The value is preserved exactly:"))
+                "Enter an executable name, path substring, or pattern (C:\\Games\\**). Kept as typed:"))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                     AddApplications(new[] { dialog.Value });
+            }
+        }
+
+        private void ApplicationsListBox_DoubleClick(object sender, EventArgs e)
+        {
+            if (applicationsListBox.SelectedIndices.Count != 1)
+                return;
+
+            var index = applicationsListBox.SelectedIndices[0];
+            var currentValue = applicationsListBox.Items[index]?.ToString() ?? string.Empty;
+            if (currentValue.Length == 0)
+                return;
+
+            using (var dialog = new InputDialog(
+                "Edit application match",
+                "Enter an executable name, path substring, or pattern (C:\\Games\\**). Kept as typed:",
+                currentValue))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                var updated = dialog.Value;
+                if (string.IsNullOrWhiteSpace(updated) || string.Equals(updated, currentValue, StringComparison.Ordinal))
+                    return;
+
+                var normalized = ApplicationMatchPattern.CanonicalizePattern(updated);
+                var existingIndex = -1;
+                for (var i = 0; i < applicationsListBox.Items.Count; i++)
+                {
+                    if (string.Equals(
+                        ApplicationMatchPattern.CanonicalizePattern(applicationsListBox.Items[i]?.ToString()),
+                        normalized,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        existingIndex = i;
+                        break;
+                    }
+                }
+
+                if (existingIndex >= 0 && existingIndex != index)
+                {
+                    applicationsListBox.ClearSelected();
+                    applicationsListBox.SelectedIndex = existingIndex;
+                    return;
+                }
+
+                applicationsListBox.Items[index] = updated;
+                applicationsListBox.ClearSelected();
+                applicationsListBox.SelectedIndex = index;
+                ValidateInput();
             }
         }
 
@@ -320,8 +410,10 @@ namespace ProxiFyreUI.Forms
         {
             foreach (var value in values.Where(value => !string.IsNullOrWhiteSpace(value)))
             {
-                if (!applicationsListBox.Items.Cast<object>().Any(item =>
-                    string.Equals(item?.ToString(), value, StringComparison.OrdinalIgnoreCase)))
+                // '/' and '\' are the same separator to the engine, so "C:/Tools/" duplicates "C:\Tools\".
+                var normalized = ApplicationMatchPattern.CanonicalizePattern(value);
+                if (!applicationsListBox.Items.Cast<object>().Any(item => string.Equals(
+                        ApplicationMatchPattern.CanonicalizePattern(item?.ToString()), normalized, StringComparison.OrdinalIgnoreCase)))
                     applicationsListBox.Items.Add(value);
             }
             ValidateInput();

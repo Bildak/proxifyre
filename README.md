@@ -23,6 +23,9 @@ ProxiFyre transparently routes selected Windows applications—or all unmatched 
 
 [![ProxiFyre routing rules and service status](docs/images/proxifyre-ui-routing.png)](docs/images/proxifyre-ui-routing.png)
 
+Dark Mode
+[![Dark_mode](docs/images/proxifyre-ui-darkmode.png)](docs/images/proxifyre-ui-darkmode.png)
+
 ## Install
 
 Download the architecture-matched package from [GitHub Releases](https://github.com/wiresock/proxifyre/releases/latest).

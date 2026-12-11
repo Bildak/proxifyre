@@ -1157,6 +1157,14 @@ namespace ProxiFyreUI.Infrastructure
                 _cb.HandleDestroyed += (s, e) => ReleaseHandle();
                 _cb.MouseEnter += (s, e) => { _isHovered = true; if (IsDarkActive) _cb.Invalidate(); };
                 _cb.MouseLeave += (s, e) => { _isHovered = false; if (IsDarkActive) _cb.Invalidate(); };
+                _cb.DropDownClosed += (s, e) =>
+                {
+                    if (_cb.IsHandleCreated && !_cb.IsDisposed)
+                    {
+                        _isHovered = _cb.ClientRectangle.Contains(_cb.PointToClient(Cursor.Position));
+                        if (IsDarkActive) _cb.Invalidate();
+                    }
+                };
             }
 
             private void Attach()
@@ -1185,7 +1193,7 @@ namespace ProxiFyreUI.Infrastructure
                     var back = isDisabled ? DisabledSurfaceColor : SurfaceColor;
                     var fore = isDisabled ? MutedTextColor : TextColor;
                     var btnBack = isDisabled ? DisabledSurfaceColor : (_isHovered || _cb.DroppedDown ? SurfaceHoverColor : HeaderColor);
-                    var borderCol = (!isDisabled && (_isHovered || _cb.Focused || _cb.DroppedDown)) ? AccentColor : BorderColor;
+                    var borderCol = (!isDisabled && (_isHovered || _cb.DroppedDown)) ? AccentColor : BorderColor;
                     int buttonWidth = SystemInformation.VerticalScrollBarWidth;
 
                     var fullRect = new Rectangle(0, 0, w, h);

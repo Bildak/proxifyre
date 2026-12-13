@@ -142,14 +142,8 @@ namespace ProxiFyreUI.Infrastructure
             return false;
         }
 
-        private static bool _debugHooked;
         public static void ApplyIfSystemDark(Form form)
         {
-            if (!_debugHooked)
-            {
-                _debugHooked = true;
-                Application.ThreadException += (s, e) => MessageBox.Show(e.Exception.ToString(), "Debug Stack");
-            }
             if (form == null) return;
 
             TrackForm(form);
@@ -739,20 +733,26 @@ namespace ProxiFyreUI.Infrastructure
         // NOTE: Resets RTF formatting; intended for plain-text RichTextBox controls only.
         private static void SetPlainRichTextBoxColorsSafe(RichTextBox rtb, Color back, Color fore)
         {
+            if (!rtb.IsHandleCreated)
+            {
+                rtb.BackColor = back;
+                rtb.ForeColor = fore;
+                return;
+            }
+
             bool wasReadOnly = rtb.ReadOnly;
             string saved = rtb.Text;
             rtb.ReadOnly = false;
-            rtb.Clear();
             rtb.BackColor = back;
             rtb.ForeColor = fore;
-            rtb.SelectionStart = 0;
-            rtb.SelectionLength = 0;
-            rtb.SelectionColor = fore;
-            rtb.SelectedText = saved;
-            rtb.SelectionStart = 0;
-            rtb.SelectionLength = 0;
+            rtb.Text = saved;
+            if (saved.Length > 0)
+            {
+                rtb.SelectAll();
+                rtb.SelectionColor = fore;
+                rtb.DeselectAll();
+            }
             rtb.ReadOnly = wasReadOnly;
-            try { var _ = rtb.Rtf; } catch { }
         }
 
         private static void StyleTextInputDark(Control control)

@@ -142,8 +142,14 @@ namespace ProxiFyreUI.Infrastructure
             return false;
         }
 
+        private static bool _debugHooked;
         public static void ApplyIfSystemDark(Form form)
         {
+            if (!_debugHooked)
+            {
+                _debugHooked = true;
+                Application.ThreadException += (s, e) => MessageBox.Show(e.Exception.ToString(), "Debug Stack");
+            }
             if (form == null) return;
 
             TrackForm(form);

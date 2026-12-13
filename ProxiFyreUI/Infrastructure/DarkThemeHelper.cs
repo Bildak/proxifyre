@@ -444,7 +444,8 @@ namespace ProxiFyreUI.Infrastructure
                 {
                     nud.BackColor = SurfaceColor;
                     nud.ForeColor = TextColor;
-                    nud.BorderStyle = BorderStyle.FixedSingle;
+                    if (!nud.IsHandleCreated && nud.BorderStyle != BorderStyle.FixedSingle)
+                        nud.BorderStyle = BorderStyle.FixedSingle;
                     SetScrollbarTheme(nud, true);
                     foreach (Control sub in nud.Controls)
                     {
@@ -454,9 +455,7 @@ namespace ProxiFyreUI.Infrastructure
                     }
                     AttachOnce(nud, () => new DarkBorderWindowPainter(nud));
                     if (nud.IsHandleCreated)
-                    {
-                        RedrawWindow(nud.Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
-                    }
+                        nud.Invalidate(true);
                 }
                 else if (control is TextBox || control is RichTextBox || control is ListBox)
                 {
@@ -549,10 +548,13 @@ namespace ProxiFyreUI.Infrastructure
                 else if (control is ComboBox cb)
                 {
                     cb.DrawItem -= ComboBox_DrawItem;
-                    if (cb.DrawMode != DrawMode.Normal)
-                        cb.DrawMode = DrawMode.Normal;
-                    if (cb.FlatStyle != FlatStyle.Standard)
-                        cb.FlatStyle = FlatStyle.Standard;
+                    if (!cb.IsHandleCreated || !(cb.FindForm()?.Modal ?? false))
+                    {
+                        if (cb.DrawMode != DrawMode.Normal)
+                            cb.DrawMode = DrawMode.Normal;
+                        if (cb.FlatStyle != FlatStyle.Standard)
+                            cb.FlatStyle = FlatStyle.Standard;
+                    }
                     cb.BackColor = cb.Enabled ? SystemColors.Window : SystemColors.Control;
                     cb.ForeColor = cb.Enabled ? SystemColors.WindowText : SystemColors.GrayText;
                     if (cb.IsHandleCreated)
@@ -578,10 +580,13 @@ namespace ProxiFyreUI.Infrastructure
                     if (control is ListBox lb)
                     {
                         lb.DrawItem -= ListBox_DrawItem;
-                        if (lb.DrawMode != DrawMode.Normal)
-                            lb.DrawMode = DrawMode.Normal;
-                        if (lb.BorderStyle != BorderStyle.Fixed3D)
-                            lb.BorderStyle = BorderStyle.Fixed3D;
+                        if (!lb.IsHandleCreated || !(lb.FindForm()?.Modal ?? false))
+                        {
+                            if (lb.DrawMode != DrawMode.Normal)
+                                lb.DrawMode = DrawMode.Normal;
+                            if (lb.BorderStyle != BorderStyle.Fixed3D)
+                                lb.BorderStyle = BorderStyle.Fixed3D;
+                        }
                     }
                     else if (control is TextBox tb)
                     {
@@ -784,9 +789,12 @@ namespace ProxiFyreUI.Infrastructure
             if (canChangeBorder && control is RichTextBox rtb && rtb.BorderStyle != BorderStyle.FixedSingle) rtb.BorderStyle = BorderStyle.FixedSingle;
             if (control is ListBox lb)
             {
-                if (canChangeBorder && lb.BorderStyle != BorderStyle.FixedSingle) lb.BorderStyle = BorderStyle.FixedSingle;
-                lb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", lb.Font).Height + 4);
-                lb.DrawMode = DrawMode.OwnerDrawFixed;
+                if (canChangeBorder)
+                {
+                    if (lb.BorderStyle != BorderStyle.FixedSingle) lb.BorderStyle = BorderStyle.FixedSingle;
+                    lb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", lb.Font).Height + 4);
+                    lb.DrawMode = DrawMode.OwnerDrawFixed;
+                }
                 lb.DrawItem -= ListBox_DrawItem;
                 lb.DrawItem += ListBox_DrawItem;
             }
@@ -939,8 +947,11 @@ namespace ProxiFyreUI.Infrastructure
             cb.FlatStyle = FlatStyle.Flat;
             cb.BackColor = cb.Enabled ? SurfaceColor : DisabledSurfaceColor;
             cb.ForeColor = cb.Enabled ? TextColor : MutedTextColor;
-            cb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", cb.Font).Height + 4);
-            cb.DrawMode = DrawMode.OwnerDrawFixed;
+            if (!cb.IsHandleCreated || !(cb.FindForm()?.Modal ?? false))
+            {
+                cb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", cb.Font).Height + 4);
+                cb.DrawMode = DrawMode.OwnerDrawFixed;
+            }
             cb.DrawItem -= ComboBox_DrawItem;
             cb.DrawItem += ComboBox_DrawItem;
             cb.EnabledChanged -= Control_EnabledChanged;

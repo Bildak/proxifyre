@@ -345,7 +345,7 @@ namespace ProxiFyreUI.Infrastructure
             }
             finally
             {
-                form.ResumeLayout(false);
+                form.ResumeLayout(true);
             }
 
             if (form.IsHandleCreated)
@@ -444,8 +444,7 @@ namespace ProxiFyreUI.Infrastructure
                 {
                     nud.BackColor = SurfaceColor;
                     nud.ForeColor = TextColor;
-                    if (!nud.IsHandleCreated && nud.BorderStyle != BorderStyle.FixedSingle)
-                        nud.BorderStyle = BorderStyle.FixedSingle;
+                    nud.BorderStyle = BorderStyle.FixedSingle;
                     SetScrollbarTheme(nud, true);
                     foreach (Control sub in nud.Controls)
                     {
@@ -548,13 +547,10 @@ namespace ProxiFyreUI.Infrastructure
                 else if (control is ComboBox cb)
                 {
                     cb.DrawItem -= ComboBox_DrawItem;
-                    if (!cb.IsHandleCreated || !(cb.FindForm()?.Modal ?? false))
-                    {
-                        if (cb.DrawMode != DrawMode.Normal)
-                            cb.DrawMode = DrawMode.Normal;
-                        if (cb.FlatStyle != FlatStyle.Standard)
-                            cb.FlatStyle = FlatStyle.Standard;
-                    }
+                    if (cb.DrawMode != DrawMode.Normal)
+                        cb.DrawMode = DrawMode.Normal;
+                    if (cb.FlatStyle != FlatStyle.Standard)
+                        cb.FlatStyle = FlatStyle.Standard;
                     cb.BackColor = cb.Enabled ? SystemColors.Window : SystemColors.Control;
                     cb.ForeColor = cb.Enabled ? SystemColors.WindowText : SystemColors.GrayText;
                     if (cb.IsHandleCreated)
@@ -580,13 +576,10 @@ namespace ProxiFyreUI.Infrastructure
                     if (control is ListBox lb)
                     {
                         lb.DrawItem -= ListBox_DrawItem;
-                        if (!lb.IsHandleCreated || !(lb.FindForm()?.Modal ?? false))
-                        {
-                            if (lb.DrawMode != DrawMode.Normal)
-                                lb.DrawMode = DrawMode.Normal;
-                            if (lb.BorderStyle != BorderStyle.Fixed3D)
-                                lb.BorderStyle = BorderStyle.Fixed3D;
-                        }
+                        if (lb.DrawMode != DrawMode.Normal)
+                            lb.DrawMode = DrawMode.Normal;
+                        if (lb.BorderStyle != BorderStyle.Fixed3D)
+                            lb.BorderStyle = BorderStyle.Fixed3D;
                     }
                     else if (control is TextBox tb)
                     {
@@ -789,12 +782,9 @@ namespace ProxiFyreUI.Infrastructure
             if (canChangeBorder && control is RichTextBox rtb && rtb.BorderStyle != BorderStyle.FixedSingle) rtb.BorderStyle = BorderStyle.FixedSingle;
             if (control is ListBox lb)
             {
-                if (canChangeBorder)
-                {
-                    if (lb.BorderStyle != BorderStyle.FixedSingle) lb.BorderStyle = BorderStyle.FixedSingle;
-                    lb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", lb.Font).Height + 4);
-                    lb.DrawMode = DrawMode.OwnerDrawFixed;
-                }
+                if (canChangeBorder && lb.BorderStyle != BorderStyle.FixedSingle) lb.BorderStyle = BorderStyle.FixedSingle;
+                lb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", lb.Font).Height + 4);
+                lb.DrawMode = DrawMode.OwnerDrawFixed;
                 lb.DrawItem -= ListBox_DrawItem;
                 lb.DrawItem += ListBox_DrawItem;
             }
@@ -853,7 +843,8 @@ namespace ProxiFyreUI.Infrastructure
             if (!IsDarkActive) return;
             if (sender is Label lbl && !lbl.Enabled)
             {
-                using (var brush = new SolidBrush(lbl.BackColor))
+                Color bg = (lbl.BackColor == Color.Empty || lbl.BackColor.A < 255) ? BackgroundColor : lbl.BackColor;
+                using (var brush = new SolidBrush(bg))
                     e.Graphics.FillRectangle(brush, lbl.ClientRectangle);
 
                 var flags = TextFormatFlags.WordBreak | TextFormatFlags.Left;
@@ -890,8 +881,8 @@ namespace ProxiFyreUI.Infrastructure
                 int boxSize = Math.Max(13, (int)Math.Round(13 * scale));
                 int gap = Math.Max(4, (int)Math.Round(5 * scale));
 
-                // Полностью заливаем фон всего контрола, чтобы скрыть нативный 3D-квадрат любого DPI
-                using (var bgBrush = new SolidBrush(chk.BackColor))
+                Color bg = (chk.BackColor == Color.Empty || chk.BackColor.A < 255) ? BackgroundColor : chk.BackColor;
+                using (var bgBrush = new SolidBrush(bg))
                     e.Graphics.FillRectangle(bgBrush, chk.ClientRectangle);
 
                 var boxRect = new Rectangle(0, (chk.Height - boxSize) / 2, boxSize - 1, boxSize - 1);
@@ -947,11 +938,8 @@ namespace ProxiFyreUI.Infrastructure
             cb.FlatStyle = FlatStyle.Flat;
             cb.BackColor = cb.Enabled ? SurfaceColor : DisabledSurfaceColor;
             cb.ForeColor = cb.Enabled ? TextColor : MutedTextColor;
-            if (!cb.IsHandleCreated || !(cb.FindForm()?.Modal ?? false))
-            {
-                cb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", cb.Font).Height + 4);
-                cb.DrawMode = DrawMode.OwnerDrawFixed;
-            }
+            cb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", cb.Font).Height + 4);
+            cb.DrawMode = DrawMode.OwnerDrawFixed;
             cb.DrawItem -= ComboBox_DrawItem;
             cb.DrawItem += ComboBox_DrawItem;
             cb.EnabledChanged -= Control_EnabledChanged;
@@ -1277,7 +1265,8 @@ namespace ProxiFyreUI.Infrastructure
                         back,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-                    bool showFocusCues = _showFocusCuesProp != null && (bool)_showFocusCuesProp.GetValue(_cb);
+                    bool showFocusCues = false;
+                    try { showFocusCues = _showFocusCuesProp != null && (bool)_showFocusCuesProp.GetValue(_cb); } catch { }
                     if (_cb.Focused && !_cb.DroppedDown && showFocusCues)
                     {
                         var focusRect = new Rectangle(3, 3, Math.Max(0, w - buttonWidth - 5), Math.Max(0, h - 6));

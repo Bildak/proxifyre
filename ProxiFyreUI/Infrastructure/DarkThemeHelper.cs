@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace ProxiFyreUI.Infrastructure
@@ -97,6 +99,10 @@ namespace ProxiFyreUI.Infrastructure
         private static readonly List<WeakReference<ContextMenuStrip>> _trackedMenus = new List<WeakReference<ContextMenuStrip>>();
         private static readonly HashSet<Control> _attachedControls = new HashSet<Control>();
         private static readonly HashSet<Control> _scrollbarHookedControls = new HashSet<Control>();
+        private static readonly PropertyInfo _doubleBufferedProp = typeof(Control).GetProperty(
+            "DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly PropertyInfo _showFocusCuesProp = typeof(Control).GetProperty(
+            "ShowFocusCues", BindingFlags.Instance | BindingFlags.NonPublic);
         private static bool _themeSwitchScheduled;
 
         [DllImport("dwmapi.dll")]
@@ -144,6 +150,9 @@ namespace ProxiFyreUI.Infrastructure
             IsDarkActive = IsSystemDarkModeEnabled();
             _cachedAccentColor = GetSystemAccentColor();
 
+            FormThemeWindowHook formHook = null;
+            AttachOnce(form, () => { formHook = new FormThemeWindowHook(form); });
+
             if (IsDarkActive)
             {
                 form.BackColor = BackgroundColor;
@@ -163,12 +172,15 @@ namespace ProxiFyreUI.Infrastructure
                     finally
                     {
                         form.Opacity = targetOpacity;
+                        formHook?.MarkInitialShowCompleted();
                     }
                 };
                 form.Shown += onShown;
             }
-
-            AttachOnce(form, () => new FormThemeWindowHook(form));
+            else
+            {
+                formHook?.MarkInitialShowCompleted();
+            }
 
             if (!IsDarkActive)
                 return;
@@ -192,7 +204,6 @@ namespace ProxiFyreUI.Infrastructure
 
             Action refreshAction = () =>
             {
-                _themeSwitchScheduled = false;
                 try
                 {
                     bool newDark = IsSystemDarkModeEnabled();
@@ -251,15 +262,30 @@ namespace ProxiFyreUI.Infrastructure
                     catch { }
                 }
                 catch { }
+                finally
+                {
+                    _themeSwitchScheduled = false;
+                }
             };
 
             if (sourceForm != null && !sourceForm.IsDisposed && sourceForm.IsHandleCreated)
             {
-                sourceForm.BeginInvoke(refreshAction);
+                try
+                {
+                    sourceForm.BeginInvoke(refreshAction);
+                }
+                catch
+                {
+                    _themeSwitchScheduled = false;
+                }
             }
             else
             {
-                refreshAction();
+                var syncCtx = SynchronizationContext.Current;
+                if (syncCtx != null)
+                    syncCtx.Post(_ => refreshAction(), null);
+                else
+                    refreshAction();
             }
         }
 
@@ -370,7 +396,7 @@ namespace ProxiFyreUI.Infrastructure
             if (!_scrollbarHookedControls.Contains(control))
             {
                 _scrollbarHookedControls.Add(control);
-                control.HandleCreated += (s, e) =>
+                EventHandler onHandleCreated = (s, e) =>
                 {
                     if (s is Control c && c.IsHandleCreated)
                     {
@@ -378,11 +404,18 @@ namespace ProxiFyreUI.Infrastructure
                         catch { }
                     }
                 };
-                control.Disposed += (s, e) =>
+                EventHandler onDisposed = null;
+                onDisposed = (s, e) =>
                 {
                     if (s is Control c)
+                    {
+                        c.HandleCreated -= onHandleCreated;
+                        c.Disposed -= onDisposed;
                         _scrollbarHookedControls.Remove(c);
+                    }
                 };
+                control.HandleCreated += onHandleCreated;
+                control.Disposed += onDisposed;
             }
 
             foreach (Control child in control.Controls)
@@ -508,8 +541,9 @@ namespace ProxiFyreUI.Infrastructure
                 if (control is Button btn)
                 {
                     btn.FlatStyle = FlatStyle.Standard;
-                    btn.UseVisualStyleBackColor = true;
+                    btn.BackColor = SystemColors.Control;
                     btn.ForeColor = SystemColors.ControlText;
+                    btn.UseVisualStyleBackColor = true;
                     SetScrollbarTheme(btn, false);
                 }
                 else if (control is ComboBox cb)
@@ -559,7 +593,7 @@ namespace ProxiFyreUI.Infrastructure
                     }
                     if (control is RichTextBox rtbLight)
                     {
-                        SetRichTextBoxColorsSafe(rtbLight, SystemColors.Window, SystemColors.WindowText);
+                        SetPlainRichTextBoxColorsSafe(rtbLight, SystemColors.Window, SystemColors.WindowText);
                         continue;
                     }
                     control.BackColor = SystemColors.Window;
@@ -580,7 +614,6 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 else if (control is TabControl tabControl)
                 {
-                    tabControl.DrawItem -= TabControl_DrawItem;
                     tabControl.DrawMode = TabDrawMode.Normal;
                     tabControl.BackColor = SystemColors.Control;
                     if (tabControl.IsHandleCreated)
@@ -605,6 +638,7 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 else if (control is Label lbl)
                 {
+                    lbl.Paint -= Label_Paint;
                     if (lbl.ForeColor == MutedTextColor)
                         lbl.ForeColor = SystemColors.GrayText;
                     else if (lbl.ForeColor == ErrorTextColor)
@@ -613,13 +647,16 @@ namespace ProxiFyreUI.Infrastructure
                         lbl.ForeColor = Color.DarkGoldenrod;
                     else if (lbl.ForeColor == TextColor)
                         lbl.ForeColor = SystemColors.ControlText;
+                    lbl.Invalidate();
                 }
                 else if (control is CheckBox chk)
                 {
+                    chk.Paint -= CheckBox_Paint;
                     if (chk.ForeColor == ErrorTextColor)
                         chk.ForeColor = Color.DarkRed;
                     else if (chk.ForeColor == TextColor)
                         chk.ForeColor = SystemColors.ControlText;
+                    chk.Invalidate();
                 }
                 else if (control is GroupBox || control is Panel || control is FlowLayoutPanel || control is TabPage)
                 {
@@ -630,12 +667,16 @@ namespace ProxiFyreUI.Infrastructure
                     }
                     else
                     {
+                        if (control is GroupBox gb)
+                            gb.Paint -= GroupBox_Paint;
                         bool insideTabPage = false;
                         for (Control p = control.Parent; p != null; p = p.Parent)
                         {
                             if (p is TabPage) { insideTabPage = true; break; }
                         }
-                        control.BackColor = insideTabPage ? SystemColors.Window : SystemColors.Control;
+                        control.BackColor = (insideTabPage || control.Name == "headerPanel")
+                            ? SystemColors.Window
+                            : SystemColors.Control;
                     }
                     control.ForeColor = SystemColors.ControlText;
                     if (control is TabPage || control is Panel)
@@ -691,7 +732,8 @@ namespace ProxiFyreUI.Infrastructure
             SetScrollbarTheme(btn, true);
         }
 
-        private static void SetRichTextBoxColorsSafe(RichTextBox rtb, Color back, Color fore)
+        // NOTE: Resets RTF formatting; intended for plain-text RichTextBox controls only.
+        private static void SetPlainRichTextBoxColorsSafe(RichTextBox rtb, Color back, Color fore)
         {
             bool wasReadOnly = rtb.ReadOnly;
             string saved = rtb.Text;
@@ -713,7 +755,7 @@ namespace ProxiFyreUI.Infrastructure
         {
             if (control is RichTextBox rtbSafe)
             {
-                SetRichTextBoxColorsSafe(
+                SetPlainRichTextBoxColorsSafe(
                     rtbSafe,
                     rtbSafe.Enabled ? SurfaceColor : DisabledSurfaceColor,
                     rtbSafe.Enabled ? TextColor : MutedTextColor);
@@ -974,49 +1016,8 @@ namespace ProxiFyreUI.Infrastructure
                 catch { }
             }
 
-            tabControl.DrawItem -= TabControl_DrawItem;
-            tabControl.DrawItem += TabControl_DrawItem;
-
             AttachOnce(tabControl, () => new TabControlDarkBorderPainter(tabControl));
             tabControl.Invalidate(true);
-        }
-
-        private static void TabControl_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            var tabControl = (TabControl)sender;
-            if (e.Index < 0 || e.Index >= tabControl.TabPages.Count) return;
-
-            var page = tabControl.TabPages[e.Index];
-            var isSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-
-            Color backColor = IsDarkActive
-                ? (isSelected ? SurfaceColor : HeaderColor)
-                : (isSelected ? Color.White : Color.FromArgb(240, 240, 240));
-            Color textColor = IsDarkActive
-                ? (isSelected ? TextColor : MutedTextColor)
-                : Color.FromArgb(30, 30, 30);
-
-            using (var backBrush = new SolidBrush(backColor))
-            {
-                e.Graphics.FillRectangle(backBrush, e.Bounds);
-            }
-
-            if (IsDarkActive && isSelected)
-            {
-                using (var accentBrush = new SolidBrush(AccentColor))
-                {
-                    e.Graphics.FillRectangle(accentBrush, e.Bounds.X, e.Bounds.Bottom - 3, e.Bounds.Width, 3);
-                }
-            }
-
-            TextRenderer.DrawText(
-                e.Graphics,
-                page.Text,
-                tabControl.Font,
-                e.Bounds,
-                textColor,
-                backColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
 
         private sealed class DarkBorderWindowPainter : NativeWindow
@@ -1113,8 +1114,6 @@ namespace ProxiFyreUI.Infrastructure
         {
             private const int WM_PAINT = 0x000F;
             private const int WM_ERASEBKGND = 0x0014;
-            private const int WM_MOUSEMOVE = 0x0200;
-            private const int WM_MOUSELEAVE = 0x02A3;
             private const int WM_SETFOCUS = 0x0007;
             private const int WM_KILLFOCUS = 0x0008;
 
@@ -1151,20 +1150,33 @@ namespace ProxiFyreUI.Infrastructure
             public DarkComboBoxPainter(ComboBox cb)
             {
                 _cb = cb;
+                _cb.HandleCreated += OnHandleCreated;
+                _cb.HandleDestroyed += OnHandleDestroyed;
+                _cb.Disposed += OnDisposed;
                 if (_cb.IsHandleCreated)
                     Attach();
-                _cb.HandleCreated += (s, e) => Attach();
-                _cb.HandleDestroyed += (s, e) => ReleaseHandle();
-                _cb.MouseEnter += (s, e) => { _isHovered = true; if (IsDarkActive) _cb.Invalidate(); };
-                _cb.MouseLeave += (s, e) => { _isHovered = false; if (IsDarkActive) _cb.Invalidate(); };
-                _cb.DropDownClosed += (s, e) =>
+            }
+
+            private void OnHandleCreated(object sender, EventArgs e) => Attach();
+            private void OnHandleDestroyed(object sender, EventArgs e) => Detach();
+            private void OnDisposed(object sender, EventArgs e)
+            {
+                _cb.HandleCreated -= OnHandleCreated;
+                _cb.HandleDestroyed -= OnHandleDestroyed;
+                _cb.Disposed -= OnDisposed;
+                Detach();
+            }
+
+            private void OnMouseEnter(object sender, EventArgs e) { _isHovered = true; if (IsDarkActive) _cb.Invalidate(); }
+            private void OnMouseLeave(object sender, EventArgs e) { _isHovered = false; if (IsDarkActive) _cb.Invalidate(); }
+
+            private void OnDropDownClosed(object sender, EventArgs e)
+            {
+                if (_cb.IsHandleCreated && !_cb.IsDisposed)
                 {
-                    if (_cb.IsHandleCreated && !_cb.IsDisposed)
-                    {
-                        _isHovered = _cb.ClientRectangle.Contains(_cb.PointToClient(Cursor.Position));
-                        if (IsDarkActive) _cb.Invalidate();
-                    }
-                };
+                    _isHovered = _cb.ClientRectangle.Contains(_cb.PointToClient(Cursor.Position));
+                    if (IsDarkActive) _cb.Invalidate();
+                }
             }
 
             private void Attach()
@@ -1172,11 +1184,27 @@ namespace ProxiFyreUI.Infrastructure
                 if (_cb.IsHandleCreated && Handle != _cb.Handle)
                     AssignHandle(_cb.Handle);
 
+                _cb.MouseEnter -= OnMouseEnter;
+                _cb.MouseEnter += OnMouseEnter;
+                _cb.MouseLeave -= OnMouseLeave;
+                _cb.MouseLeave += OnMouseLeave;
+                _cb.DropDownClosed -= OnDropDownClosed;
+                _cb.DropDownClosed += OnDropDownClosed;
+
                 if (_cb.IsHandleCreated)
                 {
                     try { SetWindowTheme(_cb.Handle, IsDarkActive ? "" : "Explorer", null); }
                     catch { }
                 }
+            }
+
+            private void Detach()
+            {
+                _cb.MouseEnter -= OnMouseEnter;
+                _cb.MouseLeave -= OnMouseLeave;
+                _cb.DropDownClosed -= OnDropDownClosed;
+                _isHovered = false;
+                ReleaseHandle();
             }
 
             private void RenderDarkComboBox(Graphics targetGraphics)
@@ -1238,8 +1266,7 @@ namespace ProxiFyreUI.Infrastructure
                         back,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-                    var showCuesProp = typeof(Control).GetProperty("ShowFocusCues", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                    bool showFocusCues = showCuesProp != null && (bool)showCuesProp.GetValue(_cb);
+                    bool showFocusCues = _showFocusCuesProp != null && (bool)_showFocusCuesProp.GetValue(_cb);
                     if (_cb.Focused && !_cb.DroppedDown && showFocusCues)
                     {
                         var focusRect = new Rectangle(3, 3, Math.Max(0, w - buttonWidth - 5), Math.Max(0, h - 6));
@@ -1283,7 +1310,7 @@ namespace ProxiFyreUI.Infrastructure
                 base.WndProc(ref m);
 
                 if (IsDarkActive && _cb.IsHandleCreated &&
-                    (m.Msg == WM_MOUSEMOVE || m.Msg == WM_MOUSELEAVE || m.Msg == WM_SETFOCUS || m.Msg == WM_KILLFOCUS))
+                    (m.Msg == WM_SETFOCUS || m.Msg == WM_KILLFOCUS))
                 {
                     using (var g = Graphics.FromHwnd(_cb.Handle))
                     {
@@ -1309,15 +1336,31 @@ namespace ProxiFyreUI.Infrastructure
 
             private readonly Form _form;
             private bool _isRevealing;
+            private bool _initialShowCompleted;
 
             public FormThemeWindowHook(Form form)
             {
                 _form = form;
+                _form.HandleCreated += OnHandleCreated;
+                _form.HandleDestroyed += OnHandleDestroyed;
+                _form.Disposed += OnDisposed;
                 if (_form.IsHandleCreated)
                     Attach();
-                _form.HandleCreated += (s, e) => Attach();
-                _form.HandleDestroyed += (s, e) => ReleaseHandle();
             }
+
+            private void OnHandleCreated(object sender, EventArgs e) => Attach();
+            private void OnHandleDestroyed(object sender, EventArgs e) => ReleaseHandle();
+            private void OnDisposed(object sender, EventArgs e) => Detach();
+
+            private void Detach()
+            {
+                _form.HandleCreated -= OnHandleCreated;
+                _form.HandleDestroyed -= OnHandleDestroyed;
+                _form.Disposed -= OnDisposed;
+                ReleaseHandle();
+            }
+
+            public void MarkInitialShowCompleted() => _initialShowCompleted = true;
 
             private void Attach()
             {
@@ -1337,30 +1380,43 @@ namespace ProxiFyreUI.Infrastructure
 
             private void RevealAfterFirstPaint()
             {
-                if (_isRevealing || _form.IsDisposed || !_form.IsHandleCreated)
+                if (!_initialShowCompleted || _isRevealing || _form.IsDisposed || !_form.IsHandleCreated)
                     return;
 
                 _isRevealing = true;
                 double targetOpacity = _form.Opacity > 0 ? _form.Opacity : 1.0;
                 _form.Opacity = 0;
 
-                _form.BeginInvoke((Action)(() =>
+                try
                 {
-                    try
+                    _form.BeginInvoke((Action)(() =>
                     {
-                        if (!_form.IsDisposed && _form.IsHandleCreated)
+                        try
                         {
-                            _form.Invalidate(true);
-                            _form.Update();
+                            if (!_form.IsDisposed && _form.IsHandleCreated)
+                            {
+                                _form.Invalidate(true);
+                                _form.Update();
+                            }
                         }
-                    }
-                    finally
-                    {
-                        if (!_form.IsDisposed)
-                            _form.Opacity = targetOpacity;
-                        _isRevealing = false;
-                    }
-                }));
+                        finally
+                        {
+                            try
+                            {
+                                if (!_form.IsDisposed)
+                                    _form.Opacity = targetOpacity;
+                            }
+                            catch { }
+                            _isRevealing = false;
+                        }
+                    }));
+                }
+                catch
+                {
+                    if (!_form.IsDisposed)
+                        _form.Opacity = targetOpacity;
+                    _isRevealing = false;
+                }
             }
 
             protected override void WndProc(ref Message m)
@@ -1398,10 +1454,7 @@ namespace ProxiFyreUI.Infrastructure
         {
             try
             {
-                var prop = typeof(Control).GetProperty(
-                    "DoubleBuffered",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                prop?.SetValue(control, true, null);
+                _doubleBufferedProp?.SetValue(control, true, null);
             }
             catch { }
         }

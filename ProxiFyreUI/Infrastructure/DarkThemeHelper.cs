@@ -730,15 +730,19 @@ namespace ProxiFyreUI.Infrastructure
             SetScrollbarTheme(btn, true);
         }
 
-        // NOTE: Resets RTF formatting; intended for plain-text RichTextBox controls only.
-        private static void SetPlainRichTextBoxColorsSafe(RichTextBox rtb, Color back, Color fore)
+        private static readonly HashSet<RichTextBox> _rtbHooked = new HashSet<RichTextBox>();
+
+        private static void ApplyRichTextBoxCurrentTheme(RichTextBox rtb)
         {
-            if (!rtb.IsHandleCreated)
-            {
-                rtb.BackColor = back;
-                rtb.ForeColor = fore;
+            if (rtb == null || rtb.IsDisposed || !rtb.IsHandleCreated)
                 return;
-            }
+
+            Color back = IsDarkActive
+                ? (rtb.Enabled ? SurfaceColor : DisabledSurfaceColor)
+                : SystemColors.Window;
+            Color fore = IsDarkActive
+                ? (rtb.Enabled ? TextColor : MutedTextColor)
+                : SystemColors.WindowText;
 
             bool wasReadOnly = rtb.ReadOnly;
             string saved = rtb.Text;
@@ -753,6 +757,37 @@ namespace ProxiFyreUI.Infrastructure
                 rtb.DeselectAll();
             }
             rtb.ReadOnly = wasReadOnly;
+        }
+
+        // NOTE: Resets RTF formatting; intended for plain-text RichTextBox controls only.
+        private static void SetPlainRichTextBoxColorsSafe(RichTextBox rtb, Color back, Color fore)
+        {
+            if (!_rtbHooked.Contains(rtb))
+            {
+                _rtbHooked.Add(rtb);
+                EventHandler onCreated = (s, e) =>
+                {
+                    if (s is RichTextBox r)
+                        ApplyRichTextBoxCurrentTheme(r);
+                };
+                EventHandler onDisposed = null;
+                onDisposed = (s, e) =>
+                {
+                    if (s is RichTextBox r)
+                    {
+                        r.HandleCreated -= onCreated;
+                        r.Disposed -= onDisposed;
+                        _rtbHooked.Remove(r);
+                    }
+                };
+                rtb.HandleCreated += onCreated;
+                rtb.Disposed += onDisposed;
+            }
+
+            if (!rtb.IsHandleCreated)
+                return;
+
+            ApplyRichTextBoxCurrentTheme(rtb);
         }
 
         private static void StyleTextInputDark(Control control)

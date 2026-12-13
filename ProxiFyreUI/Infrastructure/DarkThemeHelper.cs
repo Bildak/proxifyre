@@ -737,6 +737,8 @@ namespace ProxiFyreUI.Infrastructure
             if (rtb == null || rtb.IsDisposed || !rtb.IsHandleCreated)
                 return;
 
+            SetScrollbarTheme(rtb, IsDarkActive);
+
             Color back = IsDarkActive
                 ? (rtb.Enabled ? SurfaceColor : DisabledSurfaceColor)
                 : SystemColors.Window;

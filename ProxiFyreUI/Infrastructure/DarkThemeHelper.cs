@@ -1150,23 +1150,17 @@ namespace ProxiFyreUI.Infrastructure
             Color fore = isDisabled ? MutedTextColor : (isSelected ? AccentTextColor : TextColor);
             string text = lb.GetItemText(lb.Items[e.Index]);
 
-            using (var buffer = new Bitmap(e.Bounds.Width, e.Bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
-            using (var g = Graphics.FromImage(buffer))
-            {
-                using (var brush = new SolidBrush(back))
-                    g.FillRectangle(brush, 0, 0, e.Bounds.Width, e.Bounds.Height);
+            using (var brush = new SolidBrush(back))
+                e.Graphics.FillRectangle(brush, e.Bounds);
 
-                TextRenderer.DrawText(
-                    g,
-                    text,
-                    lb.Font,
-                    new Rectangle(0, 0, e.Bounds.Width, e.Bounds.Height),
-                    fore,
-                    back,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-
-                e.Graphics.DrawImageUnscaled(buffer, e.Bounds.Location);
-            }
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                lb.Font,
+                e.Bounds,
+                fore,
+                back,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 
         private static void StyleLabelDark(Label lbl)
@@ -1772,15 +1766,8 @@ namespace ProxiFyreUI.Infrastructure
                 if (_form.IsHandleCreated && Handle != _form.Handle)
                     AssignHandle(_form.Handle);
 
-                if (IsDarkActive)
-                {
-                    try
-                    {
-                        int exStyle = GetWindowLong(_form.Handle, GWL_EXSTYLE);
-                        SetWindowLong(_form.Handle, GWL_EXSTYLE, exStyle | WS_EX_COMPOSITED);
-                    }
-                    catch { }
-                }
+                // WS_EX_COMPOSITED отключен: обычной двойной буферизации контролов достаточно,
+                // а композитный рендер замедляет переключение вкладок с OwnerDraw ListBox и GroupBox.
             }
 
             private void RevealAfterFirstPaint()

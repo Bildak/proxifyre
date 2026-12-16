@@ -833,11 +833,15 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 else if (control is StatusStrip statusStrip)
                 {
-                    statusStrip.Renderer = null;
-                    statusStrip.RenderMode = ToolStripRenderMode.ManagerRenderMode;
+                    statusStrip.Renderer = new ToolStripProfessionalRenderer(new ProfessionalColorTable { UseSystemColors = true });
                     statusStrip.BackColor = SystemColors.Control;
                     statusStrip.ForeColor = SystemColors.ControlText;
                     statusStrip.SizingGrip = true;
+                    foreach (ToolStripItem item in statusStrip.Items)
+                    {
+                        item.BackColor = SystemColors.Control;
+                        item.ForeColor = SystemColors.ControlText;
+                    }
                     if (statusStrip.IsHandleCreated)
                     {
                         try { SetWindowTheme(statusStrip.Handle, "Explorer", null); } catch { }

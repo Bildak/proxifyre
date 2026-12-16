@@ -215,6 +215,7 @@ namespace ProxiFyreUI.Infrastructure
         private static readonly PropertyInfo _showFocusCuesProp = typeof(Control).GetProperty(
             "ShowFocusCues", BindingFlags.Instance | BindingFlags.NonPublic);
         private static bool _themeSwitchScheduled;
+        private static bool _themeErrorShown;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -341,7 +342,10 @@ namespace ProxiFyreUI.Infrastructure
                                     if (!targetForm.IsDisposed)
                                         ApplyCurrentThemeToForm(targetForm);
                                 }
-                                catch { }
+                                catch (Exception ex)
+                                {
+                                    ReportThemeError("ApplyCurrentThemeToForm (" + targetForm.Name + ")", ex);
+                                }
                             };
                             if (targetForm.IsHandleCreated)
                                 targetForm.BeginInvoke(applyToTarget);
@@ -362,7 +366,10 @@ namespace ProxiFyreUI.Infrastructure
                             {
                                 ApplyCurrentThemeToMenu(menu);
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                ReportThemeError("ApplyCurrentThemeToMenu (" + menu.Name + ")", ex);
+                            }
                         }
                         else
                         {
@@ -374,11 +381,14 @@ namespace ProxiFyreUI.Infrastructure
                     {
                         ThemeChanged?.Invoke();
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        ReportThemeError("ThemeChanged subscriber", ex);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine("[DarkThemeHelper] Theme refresh failed: " + ex);
+                    ReportThemeError("ScheduleThemeRefresh", ex);
                 }
                 finally
                 {
@@ -495,11 +505,13 @@ namespace ProxiFyreUI.Infrastructure
 
                 if (added.IsHandleCreated)
                 {
-                    try { added.BeginInvoke(apply); } catch { }
+                    try { added.BeginInvoke(apply); }
+                    catch (Exception ex) { ReportThemeError("ControlAdded BeginInvoke (" + added.Name + ")", ex); }
                 }
                 else
                 {
-                    try { apply(); } catch { }
+                    try { apply(); }
+                    catch (Exception ex) { ReportThemeError("ControlAdded sync (" + added.Name + ")", ex); }
                 }
             };
             EventHandler onDisposed = null;
@@ -968,8 +980,9 @@ namespace ProxiFyreUI.Infrastructure
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ReportThemeError("ApplyRichTextBoxCurrentTheme (" + rtb.Name + ")", ex);
                 try
                 {
                     rtb.BackColor = back;
@@ -1786,6 +1799,27 @@ namespace ProxiFyreUI.Infrastructure
         private static bool SameRgb(Color a, Color b)
         {
             return a.R == b.R && a.G == b.G && a.B == b.B;
+        }
+
+        private static void ReportThemeError(string context, Exception ex)
+        {
+            if (ex == null) return;
+            string details = "[DarkThemeHelper] " + context + Environment.NewLine + ex;
+            System.Diagnostics.Debug.WriteLine(details);
+            System.Diagnostics.Trace.TraceError(details);
+
+            if (_themeErrorShown) return;
+            _themeErrorShown = true;
+
+            try
+            {
+                MessageBox.Show(
+                    "Theme error in " + context + ":" + Environment.NewLine + Environment.NewLine + ex,
+                    "DarkThemeHelper Debug",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+            catch { }
         }
 
         private static void EnableDoubleBuffering(Control control)

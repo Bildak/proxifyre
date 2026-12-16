@@ -1125,24 +1125,32 @@ namespace ProxiFyreUI.Infrastructure
         private static void ListBox_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (!(sender is ListBox lb) || e.Index < 0 || e.Index >= lb.Items.Count) return;
+            if (e.Bounds.Width <= 0 || e.Bounds.Height <= 0) return;
 
             bool isDisabled = !lb.Enabled;
             bool isSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected && !isDisabled;
 
             Color back = isDisabled ? DisabledSurfaceColor : (isSelected ? AccentColor : SurfaceColor);
             Color fore = isDisabled ? MutedTextColor : (isSelected ? AccentTextColor : TextColor);
-
-            using (var brush = new SolidBrush(back))
-                e.Graphics.FillRectangle(brush, e.Bounds);
-
             string text = lb.GetItemText(lb.Items[e.Index]);
-            TextRenderer.DrawText(
-                e.Graphics,
-                text,
-                lb.Font,
-                e.Bounds,
-                fore,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+
+            using (var buffer = new Bitmap(e.Bounds.Width, e.Bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            using (var g = Graphics.FromImage(buffer))
+            {
+                using (var brush = new SolidBrush(back))
+                    g.FillRectangle(brush, 0, 0, e.Bounds.Width, e.Bounds.Height);
+
+                TextRenderer.DrawText(
+                    g,
+                    text,
+                    lb.Font,
+                    new Rectangle(0, 0, e.Bounds.Width, e.Bounds.Height),
+                    fore,
+                    back,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+
+                e.Graphics.DrawImageUnscaled(buffer, e.Bounds.Location);
+            }
         }
 
         private static void StyleLabelDark(Label lbl)
@@ -1455,6 +1463,24 @@ namespace ProxiFyreUI.Infrastructure
 
             protected override void WndProc(ref Message m)
             {
+                if (IsDarkActive && m.Msg == 0x0014 && _control is ListBox lbErase && lbErase.IsHandleCreated)
+                {
+                    if (m.WParam != IntPtr.Zero)
+                    {
+                        int itemsHeight = lbErase.Items.Count * lbErase.ItemHeight;
+                        if (itemsHeight < lbErase.ClientSize.Height)
+                        {
+                            using (var g = Graphics.FromHdc(m.WParam))
+                            using (var brush = new SolidBrush(lbErase.Enabled ? SurfaceColor : DisabledSurfaceColor))
+                            {
+                                g.FillRectangle(brush, 0, itemsHeight, lbErase.ClientSize.Width, lbErase.ClientSize.Height - itemsHeight);
+                            }
+                        }
+                    }
+                    m.Result = (IntPtr)1;
+                    return;
+                }
+
                 if (IsDarkActive && (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE) && _control is TextBox)
                 {
                     m.Result = IntPtr.Zero;

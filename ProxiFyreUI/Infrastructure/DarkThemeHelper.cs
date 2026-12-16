@@ -667,6 +667,10 @@ namespace ProxiFyreUI.Infrastructure
                     statusStrip.BackColor = HeaderColor;
                     statusStrip.ForeColor = TextColor;
                     statusStrip.SizingGrip = false;
+                    if (statusStrip.IsHandleCreated)
+                    {
+                        try { SetWindowTheme(statusStrip.Handle, "", ""); } catch { }
+                    }
                 }
                 else if (control is Label lbl)
                 {
@@ -829,9 +833,16 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 else if (control is StatusStrip statusStrip)
                 {
+                    statusStrip.Renderer = null;
                     statusStrip.RenderMode = ToolStripRenderMode.ManagerRenderMode;
                     statusStrip.BackColor = SystemColors.Control;
                     statusStrip.ForeColor = SystemColors.ControlText;
+                    statusStrip.SizingGrip = true;
+                    if (statusStrip.IsHandleCreated)
+                    {
+                        try { SetWindowTheme(statusStrip.Handle, "Explorer", null); } catch { }
+                    }
+                    statusStrip.Invalidate(true);
                 }
                 else if (control is Label lbl)
                 {

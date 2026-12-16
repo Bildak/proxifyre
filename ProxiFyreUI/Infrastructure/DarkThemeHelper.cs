@@ -1007,6 +1007,15 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 catch { }
             }
+
+            if (rtb.IsHandleCreated)
+            {
+                try
+                {
+                    RedrawWindow(rtb.Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+                }
+                catch { }
+            }
         }
 
         private static string RemapRtfColorTable(string rtf, bool toDark)
@@ -1028,6 +1037,8 @@ namespace ProxiFyreUI.Infrastructure
                 new[] { FormatRtfRgb(_lightPalette.SuccessText), FormatRtfRgb(_darkPalette.SuccessText) },
                 new[] { FormatRtfRgb(Color.Green), FormatRtfRgb(_darkPalette.SuccessText) },
                 new[] { FormatRtfRgb(_lightPalette.MutedText), FormatRtfRgb(_darkPalette.MutedText) },
+                new[] { FormatRtfRgb(Color.Gray), FormatRtfRgb(_darkPalette.MutedText) },
+                new[] { FormatRtfRgb(Color.DimGray), FormatRtfRgb(_darkPalette.MutedText) },
                 new[] { FormatRtfRgb(_lightPalette.Text), FormatRtfRgb(_darkPalette.Text) },
                 new[] { FormatRtfRgb(Color.Black), FormatRtfRgb(_darkPalette.Text) }
             };
@@ -1038,6 +1049,19 @@ namespace ProxiFyreUI.Infrastructure
                 string dst = toDark ? p[1] : p[0];
                 if (!string.Equals(src, dst, StringComparison.Ordinal))
                     newHeader = newHeader.Replace(src, dst);
+            }
+
+            // В RTF пустой нулевой элемент {\colortbl ;...} означает черный цвет по умолчанию (\cf0).
+            // В темной теме заменяем его на цвет текста темной палитры, чтобы не было черного текста на темном фоне.
+            string darkTextRtf = FormatRtfRgb(_darkPalette.Text);
+            if (toDark)
+            {
+                newHeader = newHeader.Replace(@"{\colortbl ;", @"{\colortbl " + darkTextRtf);
+                newHeader = newHeader.Replace(@"{\colortbl;", @"{\colortbl " + darkTextRtf);
+            }
+            else
+            {
+                newHeader = newHeader.Replace(@"{\colortbl " + darkTextRtf, @"{\colortbl ;");
             }
 
             if (string.Equals(header, newHeader, StringComparison.Ordinal))
@@ -1482,7 +1506,7 @@ namespace ProxiFyreUI.Infrastructure
                     return;
                 }
 
-                if (IsDarkActive && (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE) && (_control is TextBox || _control is ListBox || _control is RichTextBox))
+                if (IsDarkActive && (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE) && (_control is TextBox || _control is ListBox))
                 {
                     m.Result = IntPtr.Zero;
                     DrawDarkBorder();
@@ -1492,7 +1516,7 @@ namespace ProxiFyreUI.Infrastructure
                 base.WndProc(ref m);
 
                 if (IsDarkActive && _control.IsHandleCreated &&
-                    (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE || (m.Msg == WM_PAINT && (_control is TextBox || _control is ListBox || _control is RichTextBox || _control is NumericUpDown || _control is DataGridView))))
+                    (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE || (m.Msg == WM_PAINT && (_control is TextBox || _control is ListBox || _control is NumericUpDown || _control is DataGridView))))
                 {
                     DrawDarkBorder();
                 }

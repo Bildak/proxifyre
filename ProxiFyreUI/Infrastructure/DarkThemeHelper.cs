@@ -296,12 +296,12 @@ namespace ProxiFyreUI.Infrastructure
             }
 
             HookContainerEvents(form);
+            EnableDoubleBufferingTree(form);
 
             if (!IsDarkActive)
                 return;
 
             EnableDarkTitleBar(form.Handle);
-            EnableDoubleBuffering(form);
             ApplyDarkToControl(form);
         }
 
@@ -497,6 +497,7 @@ namespace ProxiFyreUI.Infrastructure
                 Action apply = () =>
                 {
                     if (added.IsDisposed) return;
+                    EnableDoubleBufferingTree(added);
                     if (IsDarkActive)
                         ApplyDarkToControl(added);
                     else
@@ -803,6 +804,7 @@ namespace ProxiFyreUI.Infrastructure
                 }
                 else if (control is DataGridView dgv)
                 {
+                    EnableDoubleBuffering(dgv);
                     dgv.BackgroundColor = SystemColors.Window;
                     dgv.BorderStyle = BorderStyle.Fixed3D;
                     dgv.GridColor = SystemColors.ControlDark;
@@ -1835,6 +1837,16 @@ namespace ProxiFyreUI.Infrastructure
                     MessageBoxIcon.Warning);
             }
             catch { }
+        }
+
+        private static void EnableDoubleBufferingTree(Control root)
+        {
+            if (root == null || root.IsDisposed) return;
+            EnableDoubleBuffering(root);
+            foreach (Control child in root.Controls)
+            {
+                EnableDoubleBufferingTree(child);
+            }
         }
 
         private static void EnableDoubleBuffering(Control control)

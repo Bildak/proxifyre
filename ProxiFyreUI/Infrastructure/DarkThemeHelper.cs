@@ -1236,16 +1236,23 @@ namespace ProxiFyreUI.Infrastructure
             if (!IsDarkActive) return;
             if (sender is CheckBox chk && !chk.Enabled)
             {
-                float scale = chk.DeviceDpi / 96f;
-                int boxSize = Math.Max(13, (int)Math.Round(13 * scale));
-                int gap = Math.Max(4, (int)Math.Round(5 * scale));
+                // Берём точный размер глифа от CheckBoxRenderer и системный отступ WinForms (3px),
+                // чтобы текст не сдвигался ни на пиксель при смене Enabled = false <-> true
+                Size glyphSize = CheckBoxRenderer.GetGlyphSize(
+                    e.Graphics,
+                    chk.Checked
+                        ? System.Windows.Forms.VisualStyles.CheckBoxState.CheckedDisabled
+                        : System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled);
+
+                int boxSize = glyphSize.Width;
+                int textLeft = boxSize + 3;
 
                 Color bg = (chk.BackColor == Color.Empty || chk.BackColor.A < 255) ? BackgroundColor : chk.BackColor;
                 using (var bgBrush = new SolidBrush(bg))
                     e.Graphics.FillRectangle(bgBrush, chk.ClientRectangle);
 
-                var boxRect = new Rectangle(0, (chk.Height - boxSize) / 2, boxSize - 1, boxSize - 1);
-                var textRect = new Rectangle(boxSize + gap, 0, Math.Max(0, chk.Width - boxSize - gap), chk.Height);
+                var boxRect = new Rectangle(0, (chk.Height - glyphSize.Height) / 2, boxSize - 1, glyphSize.Height - 1);
+                var textRect = new Rectangle(textLeft, 0, Math.Max(0, chk.Width - textLeft), chk.Height);
 
                 using (var brush = new SolidBrush(DisabledSurfaceColor))
                     e.Graphics.FillRectangle(brush, boxRect);
@@ -1255,8 +1262,8 @@ namespace ProxiFyreUI.Infrastructure
                 if (chk.Checked)
                 {
                     var oldMode = e.Graphics.SmoothingMode;
-                    e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (var checkPen = new Pen(MutedTextColor, Math.Max(1.5f, 1.5f * scale)))
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var checkPen = new Pen(MutedTextColor, Math.Max(1.5f, boxSize / 8.5f)))
                     {
                         float x = boxRect.X;
                         float y = boxRect.Y;
@@ -1271,13 +1278,17 @@ namespace ProxiFyreUI.Infrastructure
                     e.Graphics.SmoothingMode = oldMode;
                 }
 
+                var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak;
+                if (!chk.UseMnemonic)
+                    flags |= TextFormatFlags.NoPrefix;
+
                 TextRenderer.DrawText(
                     e.Graphics,
                     chk.Text,
                     chk.Font,
                     textRect,
                     MutedTextColor,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                    flags);
             }
         }
 

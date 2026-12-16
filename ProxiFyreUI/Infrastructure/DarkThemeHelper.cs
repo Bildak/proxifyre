@@ -1236,8 +1236,8 @@ namespace ProxiFyreUI.Infrastructure
             if (!IsDarkActive) return;
             if (sender is CheckBox chk && !chk.Enabled)
             {
-                // Берём точный размер глифа от CheckBoxRenderer и системный отступ WinForms (3px),
-                // чтобы текст не сдвигался ни на пиксель при смене Enabled = false <-> true
+                // Используем стандартный Layout WinForms (CheckBoxRenderer.DrawCheckBox) с пустым текстом для точного расчёта
+                // позиции глифа и текста, но рисуем свой тёмный чекбокс и читаемый MutedTextColor поверх.
                 Size glyphSize = CheckBoxRenderer.GetGlyphSize(
                     e.Graphics,
                     chk.Checked
@@ -1251,8 +1251,16 @@ namespace ProxiFyreUI.Infrastructure
                 using (var bgBrush = new SolidBrush(bg))
                     e.Graphics.FillRectangle(bgBrush, chk.ClientRectangle);
 
-                var boxRect = new Rectangle(0, (chk.Height - glyphSize.Height) / 2, boxSize - 1, glyphSize.Height - 1);
-                var textRect = new Rectangle(textLeft, 0, Math.Max(0, chk.Width - textLeft), chk.Height);
+                // В WinForms ButtonStandardAdapter текст при AutoSize=true начинается с Y=0 (с учётом Padding.Top),
+                // а при ручной высоте центрируется по Y с округлением вверх: (Height - textHeight) / 2 - 1
+                int textHeight = TextRenderer.MeasureText(e.Graphics, chk.Text, chk.Font, new Size(Math.Max(1, chk.Width - textLeft), chk.Height), TextFormatFlags.WordBreak).Height;
+                int textTop = chk.AutoSize
+                    ? chk.Padding.Top
+                    : Math.Max(0, (chk.Height - textHeight) / 2 - 1);
+                int boxTop = Math.Max(0, (chk.Height - glyphSize.Height) / 2);
+
+                var boxRect = new Rectangle(0, boxTop, boxSize - 1, glyphSize.Height - 1);
+                var textRect = new Rectangle(textLeft, textTop, Math.Max(0, chk.Width - textLeft), Math.Max(textHeight, chk.Height - textTop));
 
                 using (var brush = new SolidBrush(DisabledSurfaceColor))
                     e.Graphics.FillRectangle(brush, boxRect);
@@ -1278,7 +1286,7 @@ namespace ProxiFyreUI.Infrastructure
                     e.Graphics.SmoothingMode = oldMode;
                 }
 
-                var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak;
+                var flags = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak;
                 if (!chk.UseMnemonic)
                     flags |= TextFormatFlags.NoPrefix;
 

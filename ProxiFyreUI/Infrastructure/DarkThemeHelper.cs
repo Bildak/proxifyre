@@ -1112,6 +1112,7 @@ namespace ProxiFyreUI.Infrastructure
             }
             if (control is ListBox lb)
             {
+                if (lb.IsHandleCreated) { try { SetWindowTheme(lb.Handle, "", ""); } catch { } }
                 lb.ItemHeight = Math.Max(16, TextRenderer.MeasureText("Wg", lb.Font).Height + 4);
                 lb.DrawMode = DrawMode.OwnerDrawFixed;
                 lb.DrawItem -= ListBox_DrawItem;
@@ -1481,7 +1482,7 @@ namespace ProxiFyreUI.Infrastructure
                     return;
                 }
 
-                if (IsDarkActive && (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE) && _control is TextBox)
+                if (IsDarkActive && (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE) && (_control is TextBox || _control is ListBox || _control is RichTextBox))
                 {
                     m.Result = IntPtr.Zero;
                     DrawDarkBorder();
@@ -1491,7 +1492,7 @@ namespace ProxiFyreUI.Infrastructure
                 base.WndProc(ref m);
 
                 if (IsDarkActive && _control.IsHandleCreated &&
-                    (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE || (m.Msg == WM_PAINT && (_control is TextBox || _control is NumericUpDown || _control is DataGridView))))
+                    (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE || (m.Msg == WM_PAINT && (_control is TextBox || _control is ListBox || _control is RichTextBox || _control is NumericUpDown || _control is DataGridView))))
                 {
                     DrawDarkBorder();
                 }

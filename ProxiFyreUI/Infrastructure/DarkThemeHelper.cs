@@ -1251,16 +1251,9 @@ namespace ProxiFyreUI.Infrastructure
                 using (var bgBrush = new SolidBrush(bg))
                     e.Graphics.FillRectangle(bgBrush, chk.ClientRectangle);
 
-                // В WinForms ButtonStandardAdapter текст при AutoSize=true начинается с Y=0 (с учётом Padding.Top),
-                // а при ручной высоте центрируется по Y с округлением вверх: (Height - textHeight) / 2 - 1
-                int textHeight = TextRenderer.MeasureText(e.Graphics, chk.Text, chk.Font, new Size(Math.Max(1, chk.Width - textLeft), chk.Height), TextFormatFlags.WordBreak).Height;
-                int textTop = chk.AutoSize
-                    ? chk.Padding.Top
-                    : Math.Max(0, (chk.Height - textHeight) / 2 - 1);
-                int boxTop = Math.Max(0, (chk.Height - glyphSize.Height) / 2);
-
+                int boxTop = (chk.Height - glyphSize.Height) / 2;
                 var boxRect = new Rectangle(0, boxTop, boxSize - 1, glyphSize.Height - 1);
-                var textRect = new Rectangle(textLeft, textTop, Math.Max(0, chk.Width - textLeft), Math.Max(textHeight, chk.Height - textTop));
+                var textRect = new Rectangle(textLeft, -1, Math.Max(0, chk.Width - textLeft), chk.Height);
 
                 using (var brush = new SolidBrush(DisabledSurfaceColor))
                     e.Graphics.FillRectangle(brush, boxRect);
@@ -1286,7 +1279,7 @@ namespace ProxiFyreUI.Infrastructure
                     e.Graphics.SmoothingMode = oldMode;
                 }
 
-                var flags = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak;
+                var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak;
                 if (!chk.UseMnemonic)
                     flags |= TextFormatFlags.NoPrefix;
 

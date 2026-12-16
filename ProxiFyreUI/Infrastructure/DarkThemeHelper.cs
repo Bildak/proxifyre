@@ -997,9 +997,8 @@ namespace ProxiFyreUI.Infrastructure
                     }
                 }
             }
-            catch (Exception ex)
+            catch
             {
-                ReportThemeError("ApplyRichTextBoxCurrentTheme (" + rtb.Name + ")", ex);
                 try
                 {
                     rtb.BackColor = back;
@@ -1051,23 +1050,15 @@ namespace ProxiFyreUI.Infrastructure
                     newHeader = newHeader.Replace(src, dst);
             }
 
-            // В RTF пустой нулевой элемент {\colortbl ;...} означает черный цвет по умолчанию (\cf0).
-            // В темной теме заменяем его на цвет текста темной палитры, чтобы не было черного текста на темном фоне.
-            string darkTextRtf = FormatRtfRgb(_darkPalette.Text);
-            if (toDark)
-            {
-                newHeader = newHeader.Replace(@"{\colortbl ;", @"{\colortbl " + darkTextRtf);
-                newHeader = newHeader.Replace(@"{\colortbl;", @"{\colortbl " + darkTextRtf);
-            }
-            else
-            {
-                newHeader = newHeader.Replace(@"{\colortbl " + darkTextRtf, @"{\colortbl ;");
-            }
-
             if (string.Equals(header, newHeader, StringComparison.Ordinal))
                 return rtf;
 
-            return rtf.Substring(0, ctStart) + newHeader + rtf.Substring(ctEnd + 1);
+            string result = rtf.Substring(0, ctStart) + newHeader + rtf.Substring(ctEnd + 1);
+            if (toDark && result.Contains(@"\cf0"))
+            {
+                result = result.Replace(@"\cf0", @"\cf1");
+            }
+            return result;
         }
 
         private static string FormatRtfRgb(Color c)

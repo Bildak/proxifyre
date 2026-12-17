@@ -1,3 +1,16 @@
+# ProxiFyre (Dark Mode Fork)
+
+> [!NOTE]
+> This fork adds native Windows Dark Mode support (automatic system theme detection and live switching) to the Windows GUI.
+> Upstream repository: [wiresock/proxifyre](https://github.com/wiresock/proxifyre)
+
+![ProxiFyre Dark Mode](docs/images/proxifyre-ui-darkmode.png)
+
+---
+
+*Below is the original ProxiFyre documentation:*
+
+
 # ProxiFyre
 
 [![release](https://img.shields.io/github/v/release/wiresock/proxifyre?display_name=tag&sort=semver&label=release)](https://github.com/wiresock/proxifyre/releases/latest)

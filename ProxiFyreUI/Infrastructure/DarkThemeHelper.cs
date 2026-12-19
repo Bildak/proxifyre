@@ -215,7 +215,6 @@ namespace ProxiFyreUI.Infrastructure
         private static readonly PropertyInfo _showFocusCuesProp = typeof(Control).GetProperty(
             "ShowFocusCues", BindingFlags.Instance | BindingFlags.NonPublic);
         private static bool _themeSwitchScheduled;
-        private static bool _themeErrorShown;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -337,15 +336,8 @@ namespace ProxiFyreUI.Infrastructure
                             var targetForm = form;
                             Action applyToTarget = () =>
                             {
-                                try
-                                {
-                                    if (!targetForm.IsDisposed)
-                                        ApplyCurrentThemeToForm(targetForm);
-                                }
-                                catch (Exception ex)
-                                {
-                                    ReportThemeError("ApplyCurrentThemeToForm (" + targetForm.Name + ")", ex);
-                                }
+                                if (!targetForm.IsDisposed)
+                                    ApplyCurrentThemeToForm(targetForm);
                             };
                             if (targetForm.IsHandleCreated)
                                 targetForm.BeginInvoke(applyToTarget);
@@ -362,14 +354,7 @@ namespace ProxiFyreUI.Infrastructure
                     {
                         if (_trackedMenus[i].TryGetTarget(out var menu) && !menu.IsDisposed)
                         {
-                            try
-                            {
-                                ApplyCurrentThemeToMenu(menu);
-                            }
-                            catch (Exception ex)
-                            {
-                                ReportThemeError("ApplyCurrentThemeToMenu (" + menu.Name + ")", ex);
-                            }
+                            ApplyCurrentThemeToMenu(menu);
                         }
                         else
                         {
@@ -377,18 +362,7 @@ namespace ProxiFyreUI.Infrastructure
                         }
                     }
 
-                    try
-                    {
-                        ThemeChanged?.Invoke();
-                    }
-                    catch (Exception ex)
-                    {
-                        ReportThemeError("ThemeChanged subscriber", ex);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    ReportThemeError("ScheduleThemeRefresh", ex);
+                    ThemeChanged?.Invoke();
                 }
                 finally
                 {
@@ -505,15 +479,9 @@ namespace ProxiFyreUI.Infrastructure
                 };
 
                 if (added.IsHandleCreated)
-                {
-                    try { added.BeginInvoke(apply); }
-                    catch (Exception ex) { ReportThemeError("ControlAdded BeginInvoke (" + added.Name + ")", ex); }
-                }
+                    added.BeginInvoke(apply);
                 else
-                {
-                    try { apply(); }
-                    catch (Exception ex) { ReportThemeError("ControlAdded sync (" + added.Name + ")", ex); }
-                }
+                    apply();
             };
             EventHandler onDisposed = null;
             onDisposed = (s, e) =>
@@ -1857,27 +1825,6 @@ namespace ProxiFyreUI.Infrastructure
         private static bool SameRgb(Color a, Color b)
         {
             return a.R == b.R && a.G == b.G && a.B == b.B;
-        }
-
-        private static void ReportThemeError(string context, Exception ex)
-        {
-            if (ex == null) return;
-            string details = "[DarkThemeHelper] " + context + Environment.NewLine + ex;
-            System.Diagnostics.Debug.WriteLine(details);
-            System.Diagnostics.Trace.TraceError(details);
-
-            if (_themeErrorShown) return;
-            _themeErrorShown = true;
-
-            try
-            {
-                MessageBox.Show(
-                    "Theme error in " + context + ":" + Environment.NewLine + Environment.NewLine + ex,
-                    "DarkThemeHelper Debug",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
-            catch { }
         }
 
         private static void EnableDoubleBufferingTree(Control root)

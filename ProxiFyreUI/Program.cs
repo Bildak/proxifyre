@@ -168,12 +168,13 @@ namespace ProxiFyreUI
 
         private static void ShowFatalError(Exception exception)
         {
-            // This global path has no reliable access to the active configuration's secret set.
-            // Fail closed instead of surfacing arbitrary exception text that could contain a
-            // password copied into a third-party/OS exception message.
+            string details = exception != null
+                ? exception.ToString()
+                : "Unknown error (exception object is null).";
+            System.Diagnostics.Debug.WriteLine("[ProxiFyreUI Fatal] " + details);
             MessageBox.Show(
-                "An unexpected ProxiFyre UI error occurred. Restart the application and review the redacted diagnostics and service logs.",
-                "ProxiFyre UI", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "An unexpected ProxiFyre UI error occurred:\n\n" + details,
+                "ProxiFyre UI - Error Details", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
